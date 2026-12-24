@@ -26,19 +26,28 @@ export interface Rules {
   significantFigures?: number;
   assetId?: number;
 }
-export interface Snapshot {
-  exchange: Exchange;
-  symbol: string;
-  quote: string;
-  spot?: { book: Book; rules: Rules };
-  perp: { book: Book; rules: Rules };
+export interface MarketData {
+  book: Book;
+  rules: Rules;
+  bbo: { bid: Level; ask: Level };
+}
+export interface PerpetualData {
+  perp: MarketData;
   markPrice: string;
   indexPrice: string;
   fundingRate: string;
   intervalHours: string;
   nextFundingTime: number;
 }
+export interface Snapshot extends Partial<PerpetualData> {
+  exchange: Exchange;
+  symbol: string;
+  quote: string;
+  spot?: MarketData;
+  errors?: { market: Market; message: string }[];
+}
 export interface Leg {
+  accountId?: string | number;
   clientId?: string;
   market: Market;
   instrument: string;
@@ -58,7 +67,8 @@ export interface Receipt {
 }
 export interface Broker {
   countOpen(leg: Leg): Promise<number>;
-  validate(): Promise<void>;
+  validate(markets?: readonly Market[]): Promise<void>;
+  bind?(leg: PlannedLeg): void;
   submit(leg: Leg): Promise<Receipt>;
   inspect(leg: Leg, orderId: string): Promise<Receipt>;
   cancel(leg: Leg, orderId: string): Promise<void>;
@@ -66,8 +76,9 @@ export interface Broker {
 export interface Adapter {
   accountFingerprint?(): string;
   exchange: Exchange;
-  fetch(symbol: string): Promise<Snapshot>;
-  broker(): Broker;
+  fetch(symbol: string, markets?: readonly Market[]): Promise<Snapshot>;
+  spotAccountId?: string;
+  broker(markets?: readonly Market[]): Broker;
 }
 export type Adapters = Record<Exchange, Adapter>;
 
@@ -81,7 +92,11 @@ export function safeMessage(error: unknown, fallback = 'Exchange request failed'
 }
 
 /** A definitive venue rejection before acceptance. */
-export class OrderRejected extends ScannerError { constructor() { super('Order rejected by venue'); } }
+export class OrderRejected extends ScannerError {
+  constructor() {
+    super('Order rejected by venue');
+  }
+}
 
 export type Numeric = number | string;
 export type Strategy = 'spot-perp' | 'perp-perp';
@@ -114,6 +129,7 @@ export interface Metrics {
   aprPct: string;
   basisBps: string;
   roundTripFeeBps: string;
+  builderFeeAllowanceBps: string;
   entrySlippageBps: string;
   exitSlippageBps: string;
   breakevenPeriods: string | null;

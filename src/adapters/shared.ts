@@ -6,14 +6,17 @@ import {
   type Level,
   type Receipt,
   type Rules,
-  type Snapshot,
+  type MarketData,
+  type PerpetualData,
 } from '../types.js';
 
 export type Env = Readonly<Record<string, string | undefined>>;
 export interface Venue<C> {
   env: string[];
   connect(env: Env): C;
-  fetch(c: C, symbol: string): Promise<Snapshot>;
+  quote: string;
+  spot(c: C, symbol: string): Promise<MarketData>;
+  perp(c: C, symbol: string): Promise<PerpetualData>;
   broker(c: C, env: Env): Broker;
 }
 export function venue<C>(definition: Venue<C>) {
@@ -57,7 +60,8 @@ export function market(raw: RawBook, rules: Rules) {
       })
       .sort((a, b) => new D(a[0]).cmp(b[0]) * (side === 'asks' ? 1 : -1));
   }
-  return { rules, book: { bids: levels('bids'), asks: levels('asks') } };
+  const book = { bids: levels('bids'), asks: levels('asks') };
+  return { rules, book, bbo: { bid: book.bids[0]!, ask: book.asks[0]! } };
 }
 export function funding(mark: unknown, index: unknown, rate: unknown, intervalHours: unknown, next: unknown) {
   const nextFundingTime = Number(field(next));

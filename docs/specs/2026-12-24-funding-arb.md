@@ -14,3 +14,7 @@ Ship an MIT, strict TypeScript library and Node 20+ CLI that compares spot/perpe
 ## Acceptance and tests
 
 Cover all nine public adapters, protected order payloads and wire attribution. Exercise funding arithmetic, synchronization, risk rejections, partial fills, crash recovery, tracked cancellation, unwind, CLI commands and credential redaction offline. Provide an opt-in public-only scan. Verify typecheck, build, tests and package contents.
+
+## Implementation details
+
+Spot and perpetual discovery run independently. A missing listing affects only that market. The live gate checks both the journal and venue open orders. An HTX spot account binding is resolved before live dispatch. Funding breakeven includes a 10 bps builder-fee allowance per Hyperliquid fill. Recovery can tighten entry limits and reports uncertain acceptance for manual reconciliation.

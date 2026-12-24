@@ -8,7 +8,16 @@ import { hyperliquid } from './hyperliquid.js';
 import { kraken } from './kraken.js';
 import { kucoin } from './kucoin.js';
 import { okx } from './okx.js';
-import { check, OrderRejected, safeMessage, ScannerError, type Adapter, type Adapters, type Exchange } from '../types.js';
+import {
+  check,
+  OrderRejected,
+  safeMessage,
+  ScannerError,
+  type Snapshot,
+  type Adapter,
+  type Adapters,
+  type Exchange,
+} from '../types.js';
 import type { Env, Venue } from './shared.js';
 
 const venues = { binance, bitget, bybit, gateio, htx, hyperliquid, kraken, kucoin, okx };
@@ -45,33 +54,60 @@ function adapter<C>(exchange: Exchange, v: Venue<C>, stub: ClientStub<C> | undef
   let publicClient = client;
   return {
     exchange,
-    accountFingerprint() {
-      const fields = v.env.filter(k => k.endsWith('API_KEY') || k.endsWith('ACCOUNT_ADDRESS'));
-      return createHash('sha256').update(JSON.stringify([exchange,...fields.map(k=>env[k])])).digest('hex');
+    get spotAccountId() {
+      const account = exchange === 'htx' ? env.HTX_SPOT_ACCOUNT_ID : undefined;
+      return account && /^\d+$/.test(account) ? account : undefined;
     },
-    async fetch(input) {
+    accountFingerprint() {
+      const fields = v.env.filter((k) => k.endsWith('API_KEY') || k.endsWith('ACCOUNT_ADDRESS'));
+      return createHash('sha256')
+        .update(JSON.stringify([exchange, ...fields.map((k) => env[k])]))
+        .digest('hex');
+    },
+    async fetch(input, markets = ['spot', 'perp']) {
+      const symbol = baseSymbol(input);
+      const result: Snapshot = { symbol, exchange, quote: v.quote, errors: [] };
       try {
         publicClient ??= v.connect({});
-        return await v.fetch(publicClient, baseSymbol(input));
+        const c = publicClient;
+        await Promise.all(
+          markets.map(async (m) => {
+            try {
+              if (m === 'spot') result.spot = await v.spot(c, symbol);
+              else Object.assign(result, await v.perp(c, symbol));
+            } catch (e) {
+              result.errors!.push({ market: m, message: publicError(e) });
+            }
+          }),
+        );
+        check(result.spot || result.perp, result.errors?.[0]?.message ?? 'Market data unavailable');
+        return result;
       } catch (e) {
         throw new ScannerError(publicError(e));
       }
     },
-    broker() {
+    broker(markets = ['spot', 'perp']) {
       check(!traceInterceptorsInstalled && !tracing(), 'Disable SDK request tracing before live use');
       check(
-        v.env.every((k) => env[k]?.trim()),
+        v.env
+          .filter((k) => exchange !== 'kraken' || markets.includes(k.includes('_SPOT_') ? 'spot' : 'perp'))
+          .every((k) => env[k]?.trim()),
         'Missing live credentials for ' + exchange,
       );
       try {
         const raw = v.broker(client ?? v.connect(env), env);
         return {
+          bind: raw.bind?.bind(raw),
           async countOpen(leg) {
-            try { return await raw.countOpen(leg); } catch { throw new ScannerError('Open order count unavailable'); }
+            try {
+              return await raw.countOpen(leg);
+            } catch {
+              throw new ScannerError('Open order count unavailable');
+            }
           },
           async validate() {
             try {
-              await raw.validate();
+              await raw.validate(markets);
             } catch {
               throw new ScannerError('Credential validation failed');
             }
@@ -85,7 +121,11 @@ function adapter<C>(exchange: Exchange, v: Venue<C>, stub: ClientStub<C> | undef
             }
           },
           async inspect(leg, orderId) {
-            try { return await raw.inspect(leg, orderId); } catch { throw new ScannerError('Order status unavailable'); }
+            try {
+              return await raw.inspect(leg, orderId);
+            } catch {
+              throw new ScannerError('Order status unavailable');
+            }
           },
           async cancel(leg, orderId) {
             try {
@@ -120,18 +160,41 @@ export function createAdapters({
 
 // Only explicit order errors prove that the venue did not accept the order.
 function definiteRejection(exchange: Exchange, error: unknown) {
-  type ApiError = { code?: string | number; label?: string; retCode?: number; err_code?:number; 'err-code'?: string;
-    data?: {sCode?:string}[]; error?:string[] };
-  const err = error as (ApiError & {body?:ApiError}) | null;
-  const body=err?.body??err;
-  if(exchange==='kraken' && Array.isArray(body?.error) && body.error.some(v=>typeof v==='string' && v.startsWith('EOrder:'))) return true;
-  const code = String(body?.data?.[0]?.sCode ?? body?.label ?? body?.retCode ?? body?.['err-code'] ?? body?.err_code ?? body?.code);
+  type ApiError = {
+    code?: string | number;
+    label?: string;
+    retCode?: number;
+    err_code?: number;
+    'err-code'?: string;
+    data?: { sCode?: string }[];
+    error?: string[];
+  };
+  const err = error as (ApiError & { body?: ApiError }) | null;
+  const body = err?.body ?? err;
+  if (
+    exchange === 'kraken' &&
+    Array.isArray(body?.error) &&
+    body.error.some((v) => typeof v === 'string' && v.startsWith('EOrder:'))
+  )
+    return true;
+  const code = String(
+    body?.data?.[0]?.sCode ??
+      body?.label ??
+      body?.retCode ??
+      body?.['err-code'] ??
+      body?.err_code ??
+      body?.code,
+  );
   const rejected: Record<Exchange, readonly string[]> = {
     binance: ['-2010', '-2019', '-1013', '-1111', '-2022'],
-    bybit: ['110007', '110004', '110017', '170131'], okx: ['51008', '51020', '51121'],
-    kucoin: ['200004', '300003', '300016'], gateio: ['BALANCE_NOT_ENOUGH', 'INSUFFICIENT_AVAILABLE'],
-    bitget: ['40762', '43012'], htx: ['account-frozen-balance-insufficient-error', '1047'],
-    kraken: [], hyperliquid: [],
+    bybit: ['110007', '110004', '110017', '170131'],
+    okx: ['51008', '51020', '51121'],
+    kucoin: ['200004', '300003', '300016'],
+    gateio: ['BALANCE_NOT_ENOUGH', 'INSUFFICIENT_AVAILABLE'],
+    bitget: ['40762', '43012'],
+    htx: ['account-frozen-balance-insufficient-error', '1047'],
+    kraken: [],
+    hyperliquid: [],
   };
   return rejected[exchange].includes(code);
 }
