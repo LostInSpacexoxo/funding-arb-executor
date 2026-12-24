@@ -119,6 +119,46 @@ Public scan and plan work without keys. Supply credentials through the environme
 | OKX | [okx-api](https://www.npmjs.com/package/okx-api) | [GitHub](https://github.com/sieblyio/okx-api) | `OKX_API_KEY`, `OKX_API_SECRET`, `OKX_API_PASSPHRASE` |
 | Bitget | [bitget-api](https://www.npmjs.com/package/bitget-api) | [GitHub](https://github.com/sieblyio/bitget-api) | `BITGET_API_KEY`, `BITGET_API_SECRET`, `BITGET_API_PASSPHRASE` |
 
+## Sample live output
+
+Captured keyless on 2026-12-24 against live public funding rates and order books:
+
+```text
+$ npx funding-arb-executor scan --symbol BTC --exchanges gateio,kucoin,okx --notional-usd 80
+┌─────────┬─────────────┬──────────┬──────────┬──────────────┬─────────┬───────────┬────────────────┬─────────────┐
+│ (index) │ strategy    │ long     │ short    │ funding/8h % │ APR %   │ basis bps │ entry+exit bps │ breakeven h │
+├─────────┼─────────────┼──────────┼──────────┼──────────────┼─────────┼───────────┼────────────────┼─────────────┤
+│ 0       │ 'spot-perp' │ 'okx'    │ 'kucoin' │ '0.0107'     │ '11.72' │ '-3.65'   │ '0.04'         │ '149.8'     │
+│ 1       │ 'spot-perp' │ 'kucoin' │ 'kucoin' │ '0.0107'     │ '11.72' │ '10.63'   │ '0.04'         │ '149.8'     │
+│ 2       │ 'spot-perp' │ 'gateio' │ 'kucoin' │ '0.0107'     │ '11.72' │ '-0.47'   │ '0.73'         │ '155.0'     │
+│ 3       │ 'spot-perp' │ 'okx'    │ 'okx'    │ '0.0100'     │ '10.95' │ '-3.77'   │ '0.04'         │ '160.3'     │
+│ 4       │ 'spot-perp' │ 'okx'    │ 'gateio' │ '0.0100'     │ '10.95' │ '-4.06'   │ '0.04'         │ '160.3'     │
+│ 9       │ 'perp-perp' │ 'okx'    │ 'kucoin' │ '0.0007'     │ '0.77'  │ '0.10'    │ '0.04'         │ '2290.3'    │
+└─────────┴─────────────┴──────────┴──────────┴──────────────┴─────────┴───────────┴────────────────┴─────────────┘
+```
+
+```json
+$ npx funding-arb-executor execute --strategy spot-perp --symbol BTC --long-exchange gateio --short-exchange kucoin --notional-usd 80 --max-breakeven-hours 500 --run-id carry-trial --journal carry.jsonl
+$ npx funding-arb-executor status --journal carry.jsonl
+[
+  {
+    "runId": "carry-trial",
+    "live": false,
+    "outcome": "hedged",
+    "lastEvent": "completed",
+    "netDelta": "0",
+    "orderIds": [
+      "sim-f9493eaa-c0a1-49ea-a37f-38ff20bf3b93",
+      "sim-22edc2d2-2c56-4c5c-89ba-59468e438884"
+    ],
+    "orders": [
+      { "slot": "leg1", "exchange": "gateio", "state": "terminal", "orderId": "sim-f9493eaa-c0a1-49ea-a37f-38ff20bf3b93", "filled": "0.001" },
+      { "slot": "leg2", "exchange": "kucoin", "state": "terminal", "orderId": "sim-22edc2d2-2c56-4c5c-89ba-59468e438884", "filled": "1" }
+    ]
+  }
+]
+```
+
 ## Verification
 
 ```sh
