@@ -195,6 +195,7 @@ export function buildLeg(
   const price = limitPrice(touch, rules, buy, slip);
   const { avg, last } = sweep(book, buy, base);
   check(buy ? last.lte(price) : last.gte(price), 'Depth exceeds slippage cap');
+  check(impact(book, buy, base).lte(slip), 'Expected fill exceeds midpoint slippage cap');
   const quantity = base.div(positive(rules.multiplier));
   check(
     quantity.mod(positive(rules.step)).isZero() && quantity.gte(rules.minSize) && quantity.gt(0),
@@ -216,7 +217,7 @@ export function buildLeg(
     reduceOnly: close && market === 'perp',
   };
   const payload = mapLeg(s.exchange, leg);
-  return { ...leg, exchange: s.exchange, multiplier: rules.multiplier, payload };
+  return { ...leg, exchange: s.exchange, rules, multiplier: rules.multiplier, payload };
 }
 
 export async function planFundingArb(options: PlanOptions, adapters = createAdapters()): Promise<ArbPlan> {

@@ -21,7 +21,7 @@ npx funding-arb-executor plan --strategy perp-perp --symbol ETH \
   --long-exchange bybit --short-exchange okx --notional-usd 80 --json
 ```
 
-The scanner defaults to BTC and all nine venues. Each available spot can pair with any available perpetual. For each pair of perpetual venues, the scanner buys the lower normalized funding rate and sells the higher one. The JSON result includes venue snapshots, best bid and ask, depth in base units, instrument rules, mark and index prices, next funding times in Unix milliseconds, ranked opportunities and individual market errors. A missing spot listing can still supply a perpetual leg.
+The scanner defaults to BTC and all nine venues. Each available spot can pair with any available perpetual. For each pair of perpetual venues, the scanner buys the lower normalized funding rate and sells the higher one. The JSON result includes venue snapshots, best bid and ask, depth in base units, instrument rules, mark and index prices, next funding times in Unix milliseconds, ranked opportunities and individual market errors. A venue can supply a perpetual leg even when its spot listing is unavailable.
 
 - **Carry** uses the short funding rate per eight hours minus the long funding rate per eight hours. Spot funding is zero. Simple annualized APR in percent equals the eight-hour spread × 3 × 365 × 100. Ranking uses this spread, then estimated round-trip book cost to break ties.
 - **Basis** compares the short sale VWAP with the long purchase VWAP. Slippage walks both entry books and both reverse-side exit books at the requested size. Costs are measured from each book's midpoint, including the bid/ask spread.
@@ -49,7 +49,7 @@ These examples simulate execution and preview recovery. Live submission requires
 | --- | ---: | --- |
 | `--max-notional-usd` | 100 | Requested and protected notional per leg |
 | `--max-open-orders` | 4 | Journal dispatches and active orders in the participating venue markets. Entry reserves capacity for both legs |
-| `--max-slippage-bps` | 50 | Worst executable price relative to the touch on each IOC |
+| `--max-slippage-bps` | 50 | Estimated fill cost relative to midpoint and worst executable price relative to the touch on each IOC |
 | `--max-spread-bps` | 50 | Each entry book's bid/ask spread relative to its midpoint |
 | `--max-delta-imbalance-pct` | 2 | Rounded entry quantities in base units |
 | `--max-breakeven-hours` | 168 | Estimated hours to recover round-trip costs |

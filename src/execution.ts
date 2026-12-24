@@ -10,7 +10,7 @@ import {
   type TrackedOrder,
   type Transaction,
 } from './journal.js';
-import { D, nonnegative, positive } from './math.js';
+import { D, limitPrice, top, nonnegative, positive } from './math.js';
 import { buildLeg, limits, planFundingArb } from './planning.js';
 import {
   check,
@@ -53,9 +53,6 @@ async function authenticate(legs: PlannedLeg[], adapters: Adapters, accounts?: J
     brokers.set(venue, broker);
   }
   return brokers;
-}
-function remaining(run: JournalRun, index: number) {
-  return exposure(run, index);
 }
 function pending(order: TrackedOrder) {
   return order.state === 'sending' || order.state === 'submitted';
@@ -128,8 +125,10 @@ async function closingLeg(
     'Journal instrument changed',
   );
   const step = positive(current.rules.step).times(original.multiplier);
-  const price = positive(current.book.asks[0]![0]);
-  const chunk = D.min(base, cap.notional.div(price.times(new D(1).plus(cap.slippage.div(10000)))));
+  const buy = original.side === 'sell';
+  const touch = top(current.book, buy ? 'asks' : 'bids');
+  const bound = D.max(touch, limitPrice(touch, current.rules, buy, cap.slippage));
+  const chunk = D.min(base, cap.notional.div(bound));
   const rounded = chunk.div(step).floor().times(step);
   check(rounded.gt(0), 'Residual exposure is below a tradable lot or exceeds the notional budget');
   const leg = buildLeg(
@@ -201,14 +200,14 @@ async function safeguard(
 ) {
   if (r.orders.some(pending)) return;
   if (!r.safeguarding) await tx.append(r.runId, { type: 'safeguarding' });
-  const a = remaining(r, 0),
-    b = remaining(r, 1),
+  const a = exposure(r, 0),
+    b = exposure(r, 1),
     delta = a.minus(b);
   if (!delta.isZero()) await closeAmount(tx, r, delta.gt(0) ? 0 : 1, delta.abs(), adapters, brokers, caps);
-  if (!r.orders.some(pending) && remaining(r, 0).eq(remaining(r, 1)))
+  if (!r.orders.some(pending) && exposure(r, 0).eq(exposure(r, 1)))
     await tx.append(r.runId, {
       type: 'completed',
-      outcome: remaining(r, 0).isZero() ? 'flat' : 'compensated',
+      outcome: exposure(r, 0).isZero() ? 'flat' : 'compensated',
     });
 }
 
@@ -241,9 +240,18 @@ export async function executeFundingArb(o: ExecuteOptions, adapters = createAdap
       r = existing;
       if (r.live && !live) return describeRun(r);
       check(r.live === live, 'Cannot promote a simulated run to live');
-      if (r.outcome || r.closing || r.orders.some((x) => x.state === 'sending')) return describeRun(r);
+      if (r.outcome || r.closing || (live && r.orders.some((x) => x.state === 'sending')))
+        return describeRun(r);
       if (live) brokers = await authenticate(r.plan.legs ?? [], adapters, r.accounts);
-      for (const order of r.orders) if (order.state === 'submitted') await inspect(tx, r, order, brokers);
+      for (const order of r.orders.filter(pending)) {
+        if (live) await inspect(tx, r, order, brokers);
+        else {
+          const orderId = order.orderId ?? 'sim-' + randomUUID();
+          if (order.state === 'sending')
+            await tx.append(r.runId, { type: `${order.slot}_submitted`, orderId });
+          await recordFill(tx, r, order, { orderId, filledQuantity: order.leg.quantity });
+        }
+      }
     } else {
       const id = o.runId ?? randomUUID();
       check(!tx.runs.has(id), 'Run already exists. Use --resume');
@@ -339,12 +347,12 @@ export async function unwindFundingArb(o: WriteOptions = {}, adapters = createAd
       const brokers = live ? await reconcile(tx, r, adapters) : new Map<Exchange, Broker>();
       if (!r.orders.some(pending)) {
         if (live && !r.closing && r.orders.length) await tx.append(r.runId, { type: 'closing' });
-        let projectedLong = remaining(r, 0);
+        let projectedLong = exposure(r, 0);
         for (const index of [0, 1]) {
           const base =
             index === 0
-              ? remaining(r, 0)
-              : D.max(0, remaining(r, 1).minus(live ? remaining(r, 0) : projectedLong));
+              ? exposure(r, 0)
+              : D.max(0, exposure(r, 1).minus(live ? exposure(r, 0) : projectedLong));
           if (base.lte(0)) continue;
           if (live) {
             await closeAmount(tx, r, index, base, adapters, brokers, caps);
@@ -359,7 +367,7 @@ export async function unwindFundingArb(o: WriteOptions = {}, adapters = createAd
           live &&
           r.orders.length &&
           !r.orders.some(pending) &&
-          [0, 1].every((i) => remaining(r, i).isZero()) &&
+          [0, 1].every((i) => exposure(r, i).isZero()) &&
           r.outcome !== 'flat'
         )
           await tx.append(r.runId, { type: 'completed', outcome: 'flat' });

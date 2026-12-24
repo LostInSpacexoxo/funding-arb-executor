@@ -160,3 +160,20 @@ test('concurrent submissions cannot share a journal dispatch window', async (t) 
   assert.equal(r.filter((x) => x.status === 'fulfilled').length, 1);
   assert.equal(calls.length, 2);
 });
+
+test('resumes an interrupted simulation without opening a private client', async (t) => {
+  const { venues, options, events, journal, calls } = await setup(t);
+  await executeFundingArb({ ...options, live: false }, venues);
+  const rows = await events();
+  await writeFile(
+    journal,
+    rows
+      .slice(0, rows.findIndex((e) => e.type === 'leg1_sending') + 1)
+      .map((e) => JSON.stringify(e) + '\n')
+      .join(''),
+  );
+  const r = await executeFundingArb({ journal, resume: true }, venues);
+  assert.equal(r.outcome, 'hedged');
+  assert.equal(r.netDelta, '0');
+  assert.equal(calls.length, 0);
+});

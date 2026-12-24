@@ -142,6 +142,7 @@ export interface Opportunity extends Metrics {
   symbol: string;
 }
 export interface PlannedLeg extends Leg {
+  rules: Rules;
   exchange: Exchange;
   multiplier: string;
   payload: Record<string, unknown>;
