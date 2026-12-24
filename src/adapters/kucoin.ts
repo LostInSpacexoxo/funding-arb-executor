@@ -1,7 +1,7 @@
 import { orders } from '../orders.js';
 import { SpotClient, FuturesClient } from 'kucoin-api';
 import { check } from '../types.js';
-import { funding, market, hours, numeric, receipt, rules, timeout, venue } from './shared.js';
+import { funding, market, hours, receipt, rules, timeout, venue } from './shared.js';
 
 export const kucoin = venue({
   env: ['KUCOIN_API_KEY', 'KUCOIN_API_SECRET', 'KUCOIN_API_PASSPHRASE'],
@@ -50,6 +50,17 @@ export const kucoin = venue({
   broker: (c) => ({
     async validate() {
       await Promise.all([c.spot.getBalances(), c.perp.getBalance({ currency: 'USDT' })]);
+    },
+    async countOpen(l) {
+      let total=0;
+      if(l.market==='spot') {
+        for(const symbol of (await c.spot.getHFActiveSymbols()).data.symbols)
+          total += (await c.spot.getHFActiveOrdersPaginated({symbol,pageSize:1})).data.totalNum;
+      } else {
+        for(const side of ['buy','sell'] as const) for(const type of ['limit','market','limit_stop','market_stop'] as const)
+          total += (await c.perp.getOrders({status:'active',side,type,pageSize:1})).data.totalNum;
+      }
+      return total;
     },
     async submit(l) {
       if(l.market === 'spot') {

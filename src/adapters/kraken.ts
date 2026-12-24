@@ -3,7 +3,7 @@ import { OrderRejected } from '../types.js';
 import { SpotClient, DerivativesClient } from '@siebly/kraken-api';
 import { D } from '../math.js';
 import { check } from '../types.js';
-import { funding, listed, market, numeric, receipt, rules, timeout, unit, venue } from './shared.js';
+import { funding, listed, market, receipt, rules, timeout, unit, venue } from './shared.js';
 
 export const kraken = venue({
   env: [
@@ -75,6 +75,9 @@ export const kraken = venue({
     async validate() {
       const [spot, perp] = await Promise.all([c.spot.getAccountBalance(), c.perp.getAccounts()]);
       check(spot.error.length === 0 && perp.result === 'success', 'Kraken account validation failed');
+    },
+    async countOpen(l) {
+      return l.market==='spot' ? Object.keys((await c.spot.getOpenOrders()).result.open).length : (await c.perp.getOpenOrders()).openOrders.length;
     },
     async submit(l) {
       if(l.market==='spot') {

@@ -1,7 +1,8 @@
+import { boundedPage } from './shared.js';
 import { orders } from '../orders.js';
 import { SpotClient, FuturesClient } from '@siebly/htx-api';
 import { check } from '../types.js';
-import { funding, hours, listed, market, numeric, receipt, rules, timeout, unit, venue } from './shared.js';
+import { funding, hours, listed, market, receipt, rules, timeout, unit, venue } from './shared.js';
 
 export const htx = venue({
   env: ['HTX_API_KEY', 'HTX_API_SECRET'],
@@ -61,6 +62,10 @@ export const htx = venue({
         ]);
         check(p.status === 'ok', 'HTX cross account validation failed');
         account = listed(s.data.find((x) => x.type === 'spot' && x.state === 'working')).id;
+      },
+      async countOpen(l) {
+        if(l.market==='spot') return boundedPage((await c.spot.getOpenOrders({'account-id':String(account),size:100})).data.length,100);
+        return (await c.perp.getLinearSwapCrossOpenOrders()).data.total_size;
       },
       async submit(l) {
         if(l.market==='spot') {

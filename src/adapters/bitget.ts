@@ -1,3 +1,4 @@
+import { boundedPage } from './shared.js';
 import { orders } from '../orders.js';
 import { RestClientV2 } from 'bitget-api';
 import { D } from '../math.js';
@@ -61,6 +62,15 @@ export const bitget = venue({
     async validate() {
       data(await c.getSpotAccountAssets());
       data(await c.getFuturesAccountAssets({ productType }));
+    },
+    async countOpen(l) {
+      if(l.market==='spot') return boundedPage(data(await c.getSpotOpenOrders({limit:'100'})).length,100);
+      let total=0;
+      for(const status of ['live','partially_filled'] as const) {
+        const page=data(await c.getFuturesOpenOrders({productType,status,limit:'100'}));
+        total+=boundedPage((page.entrustedList??[]).length,100);
+      }
+      return total;
     },
     async submit(l) {
       const r = l.market === 'spot' ? await c.spotSubmitOrder(orders.bitget.spot(l)) : await c.futuresSubmitOrder(orders.bitget.perp(l));

@@ -57,12 +57,14 @@ export interface Receipt {
   filledQuantity?: string;
 }
 export interface Broker {
+  countOpen(leg: Leg): Promise<number>;
   validate(): Promise<void>;
   submit(leg: Leg): Promise<Receipt>;
   inspect(leg: Leg, orderId: string): Promise<Receipt>;
   cancel(leg: Leg, orderId: string): Promise<void>;
 }
 export interface Adapter {
+  accountFingerprint?(): string;
   exchange: Exchange;
   fetch(symbol: string): Promise<Snapshot>;
   broker(): Broker;

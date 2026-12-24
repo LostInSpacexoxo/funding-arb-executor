@@ -1,3 +1,4 @@
+import { boundedPage } from './shared.js';
 import { orders } from '../orders.js';
 import { OrderRejected } from '../types.js';
 import { RestClient } from 'okx-api';
@@ -54,6 +55,9 @@ export const okx = venue({
   broker: (c) => ({
     async validate() {
       await c.getBalance();
+    },
+    async countOpen(l) {
+      return boundedPage((await c.getOrderList({instType:l.market==='spot'?'SPOT':'SWAP',limit:'100'})).length,100);
     },
     async submit(l) {
       const r = listed((await c.submitOrder(orders.okx(l)))[0]);

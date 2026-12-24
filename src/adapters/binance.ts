@@ -67,6 +67,10 @@ export const binance = venue({
     async validate() {
       await Promise.all([c.spot.getAccountInformation(), c.perp.getAccountInformationV3()]);
     },
+    async countOpen(l) {
+      if(l.market==='spot') return (await c.spot.getOpenOrders()).length;
+      return (await c.perp.getAllOpenOrders()).length + (await c.perp.getOpenAlgoOrders()).length;
+    },
     async submit(l) {
       const r = await c[l.market].submitNewOrder(orders.binance(l));
       return receipt(r.orderId, ['FILLED','EXPIRED','CANCELED','EXPIRED_IN_MATCH'].includes(r.status) ? r.executedQty : undefined);

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { binance } from './binance.js';
 import { bitget } from './bitget.js';
 import { bybit } from './bybit.js';
@@ -44,6 +45,10 @@ function adapter<C>(exchange: Exchange, v: Venue<C>, stub: ClientStub<C> | undef
   let publicClient = client;
   return {
     exchange,
+    accountFingerprint() {
+      const fields = v.env.filter(k => k.endsWith('API_KEY') || k.endsWith('ACCOUNT_ADDRESS'));
+      return createHash('sha256').update(JSON.stringify([exchange,...fields.map(k=>env[k])])).digest('hex');
+    },
     async fetch(input) {
       try {
         publicClient ??= v.connect({});
@@ -61,6 +66,9 @@ function adapter<C>(exchange: Exchange, v: Venue<C>, stub: ClientStub<C> | undef
       try {
         const raw = v.broker(client ?? v.connect(env), env);
         return {
+          async countOpen(leg) {
+            try { return await raw.countOpen(leg); } catch { throw new ScannerError('Open order count unavailable'); }
+          },
           async validate() {
             try {
               await raw.validate();
@@ -112,8 +120,12 @@ export function createAdapters({
 
 // Only explicit order errors prove that the venue did not accept the order.
 function definiteRejection(exchange: Exchange, error: unknown) {
-  const err = error as { code?: string | number; body?: { code?: string | number }; label?: string; retCode?: number; 'err-code'?: string } | null;
-  const code = String(err?.body?.code ?? err?.code ?? err?.label ?? err?.retCode ?? err?.['err-code']);
+  type ApiError = { code?: string | number; label?: string; retCode?: number; err_code?:number; 'err-code'?: string;
+    data?: {sCode?:string}[]; error?:string[] };
+  const err = error as (ApiError & {body?:ApiError}) | null;
+  const body=err?.body??err;
+  if(exchange==='kraken' && Array.isArray(body?.error) && body.error.some(v=>typeof v==='string' && v.startsWith('EOrder:'))) return true;
+  const code = String(body?.data?.[0]?.sCode ?? body?.label ?? body?.retCode ?? body?.['err-code'] ?? body?.err_code ?? body?.code);
   const rejected: Record<Exchange, readonly string[]> = {
     binance: ['-2010', '-2019', '-1013', '-1111', '-2022'],
     bybit: ['110007', '110004', '110017', '170131'], okx: ['51008', '51020', '51121'],

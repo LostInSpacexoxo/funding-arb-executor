@@ -65,6 +65,11 @@ export const bybit = venue({
     async validate() {
       ok(await c.getWalletBalance({ accountType: 'UNIFIED' }));
     },
+    async countOpen(l) {
+      const category=l.market==='spot'?'spot':'linear';
+      const r=ok(await c.getActiveOrders({category,...(category==='linear' && {settleCoin:'USDT'}),openOnly:0,limit:50}));
+      return r.nextPageCursor ? Number.MAX_SAFE_INTEGER : r.list.length;
+    },
     async submit(l) {
       const result = await c.submitOrder(orders.bybit(l));
       if ([110007,110004,110017,170131].includes(result.retCode)) throw new OrderRejected();

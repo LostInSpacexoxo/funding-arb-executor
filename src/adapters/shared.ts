@@ -93,3 +93,8 @@ export function numeric(value: string) {
   );
   return result;
 }
+
+// A full first page only gives a lower bound. Refuse new orders until capacity is known.
+export function boundedPage(length: number, limit: number) {
+  return length >= limit ? Number.MAX_SAFE_INTEGER : length;
+}

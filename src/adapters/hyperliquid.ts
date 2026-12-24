@@ -53,6 +53,9 @@ export const hyperliquid = venue({
         'Hyperliquid signer is not authorized for account',
       );
     },
+    async countOpen(l) {
+      return (await c.getOpenOrders({user:e.HYPERLIQUID_ACCOUNT_ADDRESS})).filter(o=>l.market==='spot' ? o.coin.startsWith('@') || o.coin.includes('/') : !o.coin.startsWith('@') && !o.coin.includes('/')).length;
+    },
     async submit(l) {
       const r=await c.submitLimitOrder(orders.hyperliquid(l));
       if(r.status !== 'ok') throw new OrderRejected();
@@ -66,7 +69,7 @@ export const hyperliquid = venue({
       const r=await c.getOrderStatus({user:e.HYPERLIQUID_ACCOUNT_ADDRESS,oid:id});
       check(r.status==='order','Order status unavailable');
       const o=r.order.order;
-      return receipt(o.oid, ['filled','canceled','rejected'].includes(r.order.status) ? new D(o.origSz).minus(o.sz).toFixed() : undefined);
+      return receipt(o.oid, /^(filled|canceled|rejected)$|(?:Canceled|Rejected|Cancel)$/.test(r.order.status) ? new D(o.origSz).minus(o.sz).toFixed() : undefined);
     },
     async cancel(l,id) {
       const r=await c.cancelOrders({cancels:[{a:listed(l.assetId),o:numeric(id)}]});

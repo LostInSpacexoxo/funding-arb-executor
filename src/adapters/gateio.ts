@@ -1,3 +1,4 @@
+import { boundedPage } from './shared.js';
 import { orders } from '../orders.js';
 import { RestClient } from 'gateio-api';
 import { D } from '../math.js';
@@ -67,6 +68,10 @@ export const gateio = venue({
   broker: (c) => ({
     async validate() {
       await Promise.all([c.getSpotAccounts(), c.getFuturesAccount({ settle: 'usdt' })]);
+    },
+    async countOpen(l) {
+      if(l.market==='spot') return (await c.getSpotOpenOrders({account:'spot',limit:100})).reduce((n,g)=>n+Number(g.total),0);
+      return boundedPage((await c.getFuturesOrders({settle:'usdt',status:'open',limit:100})).length,100);
     },
     async submit(l) {
       if (l.market === 'spot') {

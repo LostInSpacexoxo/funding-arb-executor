@@ -3,7 +3,7 @@ import { D, limitPrice, matchLots, nonnegative, number, positive, top } from './
 import { hyperliquidNotice, mapLeg } from './orders.js';
 import {
   check, exchanges, safeMessage, type Adapters, type ArbPlan, type Book, type Exchange, type Leg,
-  type Market, type Metrics, type Numeric, type Opportunity, type PlanOptions, type PlannedLeg,
+  type Market, type Metrics, type Opportunity, type PlanOptions, type PlannedLeg,
   type RiskLimits, type ScanOptions, type Snapshot, type Strategy,
 } from './types.js';
 import type { Decimal } from 'decimal.js';
